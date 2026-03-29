@@ -20,19 +20,28 @@ stop_crawling = False
 DELAY_PER_DOMAIN = 0
 
 
-def get_domain(url):
-    return urlparse(url).netloc
+
+
+def split_url(url):
+    parsed = urlparse(url)
+    domain = parsed.netloc
+    path = parsed.path or "/"
+
+    if parsed.query:
+        path += "?" + parsed.query
+
+    return domain, path
 
 
 def add_url(url):
     global stop_crawling
 
     url = url_normalize(url)
-    domain = get_domain(url)
+    domain, path = split_url(url)
 
     with lock:
         if not stop_crawling and url not in visited:
-            domain_queues[domain].append(url)
+            domain_queues[domain].append(path)
 
 
 
@@ -50,7 +59,8 @@ def worker(max_pages):
             for d, q in domain_queues.items():
                 if q and time.time() - last_access[d] > DELAY_PER_DOMAIN:
                     domain = d
-                    url = q.popleft()
+                    path = q.popleft()
+                    url = f"https://{domain}{path}"
                     last_access[d] = time.time()
                     break
 
