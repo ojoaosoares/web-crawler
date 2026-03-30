@@ -6,8 +6,8 @@ from urllib.parse import urlparse, urljoin
 from queue import PriorityQueue
 from collections import defaultdict, deque
 from protego import Protego
+from url_normalize import url_normalize
 import json
-import time
 
 USER_AGENT = "SoaresCrawler/1.0"
 DEFAULT_DELAY = 0.1
@@ -15,15 +15,20 @@ DEFAULT_DELAY = 0.1
 domain_queues = defaultdict(deque)
 domain_pq = PriorityQueue()
 in_queue = set()
+
 visited = set()
 scheduled = set()
+
 last_access = {}
 robots_cache = {}
 
 total_visited = 0
 stop_crawling = False
 
+visited_lock = threading.Lock()
+
 thread_local = threading.local()
+
 
 def extract_debug_info(url, soup):
     title_tag = soup.find("title")
@@ -33,7 +38,6 @@ def extract_debug_info(url, soup):
         tag.decompose()
 
     text = soup.get_text(separator=" ", strip=True)
-
     words = text.split()
     first_20 = " ".join(words[:20])
 
@@ -45,6 +49,7 @@ def extract_debug_info(url, soup):
     }
 
     print(json.dumps(data, ensure_ascii=False))
+
 
 def get_session():
     if not hasattr(thread_local, "session"):
@@ -94,6 +99,10 @@ def get_crawl_delay(domain):
 
 
 def schedule_url(url):
+    global stop_crawling
+
+    url = url_normalize(url)
+
     domain, path = split_url(url)
     full_url = join_url(domain, path)
 
@@ -135,10 +144,11 @@ def worker(max_pages, debug_mode):
             in_queue.discard(domain)
             continue
 
-        with threading.Lock():
+        with visited_lock:
             if url in visited or stop_crawling:
                 in_queue.discard(domain)
                 continue
+
             visited.add(url)
             total_visited += 1
             last_access[domain] = time.time()
@@ -153,15 +163,14 @@ def worker(max_pages, debug_mode):
             soup = BeautifulSoup(r.text, "html.parser")
 
             if debug_mode:
-               extract_debug_info(url, soup)
+                extract_debug_info(url, soup)
 
             for link in soup.find_all("a", href=True):
                 absolute = urljoin(url, link["href"])
                 schedule_url(absolute)
 
-        except Exception as e:
-           # print(f"Erro em {url}: {e}")
-           return
+        except Exception:
+            continue
 
         if domain_queues[domain]:
             next_time = time.time() + get_crawl_delay(domain)
@@ -180,20 +189,20 @@ def load_seeds(file_path):
 
 def main():
     import argparse
+
     parser = argparse.ArgumentParser()
     parser.add_argument("-s", "--seeds", required=True)
     parser.add_argument("-t", "--threads", type=int, default=10)
     parser.add_argument("-n", "--max-pages", type=int, required=True)
     parser.add_argument("-d", "--debug", action="store_true")
+
     args = parser.parse_args()
 
     load_seeds(args.seeds)
 
-    debug_mode = args.debug
-
     threads = []
     for i in range(args.threads):
-        t = threading.Thread(target=worker, args=(args.max_pages,debug_mode), daemon=True)
+        t = threading.Thread(target=worker, args=(args.max_pages, args.debug), daemon=True)
         t.start()
         threads.append(t)
 
@@ -202,6 +211,7 @@ def main():
 
     for t in threads:
         t.join(timeout=1)
+
 
 if __name__ == "__main__":
     main()
