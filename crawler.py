@@ -3,10 +3,14 @@ import time
 import requests
 from bs4 import BeautifulSoup
 from urllib.parse import urlparse, urljoin
-from queue import PriorityQueue
+from queue import PriorityQueue, Queue
 from collections import defaultdict, deque
 from protego import Protego
 from url_normalize import url_normalize
+from warcio.warcwriter import WARCWriter
+from warcio.statusandheaders import StatusAndHeaders
+from io import BytesIO
+import gzip
 import json
 
 USER_AGENT = "SoaresCrawler/1.0"
@@ -28,6 +32,12 @@ stop_crawling = False
 visited_lock = threading.Lock()
 
 thread_local = threading.local()
+
+warc_queue = Queue(maxsize=10000)
+warc_file_index = 0
+warc_page_count = 0
+warc_writer = None
+warc_stream = None
 
 
 def extract_debug_info(url, soup):
@@ -155,11 +165,13 @@ def worker(max_pages, debug_mode):
 
             if total_visited >= max_pages:
                 stop_crawling = True
-                return
 
         try:
             session = get_session()
             r = session.get(url, timeout=5)
+
+            warc_queue.put((url, r.content, r.status_code, dict(r.headers)))
+
             soup = BeautifulSoup(r.text, "html.parser")
 
             if debug_mode:
@@ -169,7 +181,7 @@ def worker(max_pages, debug_mode):
                 absolute = urljoin(url, link["href"])
                 schedule_url(absolute)
 
-        except Exception:
+        except:
             continue
 
         if domain_queues[domain]:
@@ -177,6 +189,47 @@ def worker(max_pages, debug_mode):
             domain_pq.put((next_time, domain))
         else:
             in_queue.discard(domain)
+
+
+def open_new_warc():
+    global warc_writer, warc_stream, warc_file_index, warc_page_count
+
+    if warc_stream:
+        warc_stream.close()
+
+    filename = f"crawl_{warc_file_index}.warc.gz"
+    warc_stream = gzip.open(filename, "wb")
+    warc_writer = WARCWriter(warc_stream, gzip=False)
+
+    warc_page_count = 0
+    warc_file_index += 1
+
+
+def warc_writer_thread():
+    global warc_writer, warc_page_count
+
+    while not stop_crawling or not warc_queue.empty():
+        try:
+            url, content, status, headers = warc_queue.get(timeout=0.5)
+        except:
+            continue
+
+        if warc_writer is None or warc_page_count >= 1000:
+            open_new_warc()
+
+        record = warc_writer.create_warc_record(
+            url,
+            "response",
+            payload=BytesIO(content),
+            http_headers = StatusAndHeaders(
+                f"HTTP/1.1 {status} OK",
+                list(headers.items()),
+                protocol="HTTP/1.1"
+            )
+        )
+
+        warc_writer.write_record(record)
+        warc_page_count += 1
 
 
 def load_seeds(file_path):
@@ -200,6 +253,9 @@ def main():
 
     load_seeds(args.seeds)
 
+    wt = threading.Thread(target=warc_writer_thread, daemon=True)
+    wt.start()
+
     threads = []
     for i in range(args.threads):
         t = threading.Thread(target=worker, args=(args.max_pages, args.debug), daemon=True)
@@ -211,6 +267,8 @@ def main():
 
     for t in threads:
         t.join(timeout=1)
+
+    wt.join()
 
 
 if __name__ == "__main__":
