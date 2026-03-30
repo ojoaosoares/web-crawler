@@ -6,6 +6,8 @@ from urllib.parse import urlparse, urljoin
 from queue import PriorityQueue
 from collections import defaultdict, deque
 from protego import Protego
+import json
+import time
 
 USER_AGENT = "SoaresCrawler/1.0"
 DEFAULT_DELAY = 0.1
@@ -23,6 +25,26 @@ stop_crawling = False
 
 thread_local = threading.local()
 
+def extract_debug_info(url, soup):
+    title_tag = soup.find("title")
+    title = title_tag.get_text(strip=True) if title_tag else ""
+
+    for tag in soup(["script", "style", "noscript"]):
+        tag.decompose()
+
+    text = soup.get_text(separator=" ", strip=True)
+
+    words = text.split()
+    first_20 = " ".join(words[:20])
+
+    data = {
+        "URL": url,
+        "Title": title,
+        "Text": first_20,
+        "Timestamp": int(time.time())
+    }
+
+    print(json.dumps(data, ensure_ascii=False))
 
 def get_session():
     if not hasattr(thread_local, "session"):
@@ -87,7 +109,7 @@ def schedule_url(url):
         in_queue.add(domain)
 
 
-def worker(max_pages):
+def worker(max_pages, debug_mode):
     global total_visited, stop_crawling
 
     while not stop_crawling:
@@ -120,7 +142,6 @@ def worker(max_pages):
             visited.add(url)
             total_visited += 1
             last_access[domain] = time.time()
-            print(f"[{threading.current_thread().name}] ({total_visited}) {url}")
 
             if total_visited >= max_pages:
                 stop_crawling = True
@@ -130,11 +151,17 @@ def worker(max_pages):
             session = get_session()
             r = session.get(url, timeout=5)
             soup = BeautifulSoup(r.text, "html.parser")
+
+            if debug_mode:
+               extract_debug_info(url, soup)
+
             for link in soup.find_all("a", href=True):
                 absolute = urljoin(url, link["href"])
                 schedule_url(absolute)
+
         except Exception as e:
-            print(f"Erro em {url}: {e}")
+           # print(f"Erro em {url}: {e}")
+           return
 
         if domain_queues[domain]:
             next_time = time.time() + get_crawl_delay(domain)
@@ -156,14 +183,17 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("-s", "--seeds", required=True)
     parser.add_argument("-t", "--threads", type=int, default=10)
-    parser.add_argument("-d", "--max-pages", type=int, required=True)
+    parser.add_argument("-n", "--max-pages", type=int, required=True)
+    parser.add_argument("-d", "--debug", action="store_true")
     args = parser.parse_args()
 
     load_seeds(args.seeds)
 
+    debug_mode = args.debug
+
     threads = []
     for i in range(args.threads):
-        t = threading.Thread(target=worker, args=(args.max_pages,), daemon=True)
+        t = threading.Thread(target=worker, args=(args.max_pages,debug_mode), daemon=True)
         t.start()
         threads.append(t)
 
@@ -172,9 +202,6 @@ def main():
 
     for t in threads:
         t.join(timeout=1)
-
-    print(f"\nTotal de páginas únicas visitadas: {total_visited}")
-
 
 if __name__ == "__main__":
     main()
