@@ -127,6 +127,13 @@ def schedule_url(url):
         domain_pq.put((next_time, domain))
         in_queue.add(domain)
 
+def reschedule_domain(domain):
+    if domain_queues[domain]:
+        next_time = time.time() + get_crawl_delay(domain)
+        domain_pq.put((next_time, domain))
+    else:
+        in_queue.discard(domain)
+
 
 def worker(max_pages, debug_mode):
     global total_visited, stop_crawling
@@ -151,12 +158,12 @@ def worker(max_pages, debug_mode):
         fetch_robots(domain)
 
         if not can_fetch(domain, path):
-            in_queue.discard(domain)
+            reschedule_domain(domain)
             continue
 
         with visited_lock:
             if url in visited or stop_crawling:
-                in_queue.discard(domain)
+                reschedule_domain(domain)
                 continue
 
             visited.add(url)
