@@ -229,7 +229,7 @@ def warc_writer_thread():
             "response",
             payload=BytesIO(content),
             http_headers = StatusAndHeaders(
-                f"HTTP/1.1 {status} OK",
+                f"HTTP/1.1 {status} {headers.get('Reason', '')}",
                 list(headers.items()),
                 protocol="HTTP/1.1"
             )
