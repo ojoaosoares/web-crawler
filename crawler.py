@@ -3,7 +3,7 @@ import time
 import requests
 from bs4 import BeautifulSoup
 from urllib.parse import urlparse, urljoin
-from queue import PriorityQueue, Queue
+from queue import PriorityQueue, Queue, Empty
 from collections import defaultdict, deque
 from protego import Protego
 from url_normalize import url_normalize
@@ -29,7 +29,11 @@ robots_cache = {}
 total_visited = 0
 stop_event = threading.Event()
 
-frontier_lock = threading.Lock()
+visited_lock = threading.Lock()
+scheduled_lock = threading.Lock()
+queue_lock = threading.Lock()
+inqueue_lock = threading.Lock()
+last_access_lock = threading.Lock()
 counter_lock = threading.Lock()
 
 thread_local = threading.local()
@@ -110,23 +114,39 @@ def schedule_url(url):
     domain, path = split_url(url)
     full_url = join_url(domain, path)
 
-    if stop_event.is_set() or full_url in visited or full_url in scheduled:
+    if stop_event.is_set():
         return
 
-    domain_queues[domain].append(path)
-    scheduled.add(full_url)
+    with scheduled_lock:
+        if full_url in scheduled:
+            return
+        scheduled.add(full_url)
 
-    if domain not in in_queue:
-        next_time = last_access.get(domain, 0)
-        domain_pq.put((next_time, domain))
-        in_queue.add(domain)
+    with visited_lock:
+        if full_url in visited:
+            return
+
+    with queue_lock:
+        domain_queues[domain].append(path)
+
+    with inqueue_lock:
+        if domain not in in_queue:
+            with last_access_lock:
+                next_time = last_access.get(domain, 0)
+            domain_pq.put((next_time, domain))
+            in_queue.add(domain)
+
 
 def reschedule_domain(domain):
-    if domain_queues[domain]:
+    with queue_lock:
+        has_items = bool(domain_queues[domain])
+
+    if has_items:
         next_time = time.time() + get_crawl_delay(domain)
         domain_pq.put((next_time, domain))
     else:
-        in_queue.discard(domain)
+        with inqueue_lock:
+            in_queue.discard(domain)
 
 
 def worker(max_pages, debug_mode):
@@ -135,28 +155,40 @@ def worker(max_pages, debug_mode):
     while not stop_event.is_set():
         try:
             next_time, domain = domain_pq.get(timeout=0.1)
-        except Exception:
+        except Empty:
             continue
 
         now = time.time()
         if now < next_time:
             time.sleep(next_time - now)
 
-        if not domain_queues[domain]:
-            in_queue.discard(domain)
+        with queue_lock:
+            if not domain_queues[domain]:
+                empty = True
+            else:
+                path = domain_queues[domain].popleft()
+                empty = False
+
+        if empty:
+            with inqueue_lock:
+                in_queue.discard(domain)
             continue
 
-        path = domain_queues[domain].popleft()
         url = join_url(domain, path)
 
-        with frontier_lock:
+        with scheduled_lock:
             scheduled.discard(url)
+
+        skip = False
+        with visited_lock:
             if url in visited:
-                reschedule_domain(domain)
-                continue
-            
-            visited.add(url)
-            last_access[domain] = time.time()
+                skip = True
+            else:
+                visited.add(url)
+
+        if skip:
+            reschedule_domain(domain)
+            continue
 
         fetch_robots(domain)
 
@@ -167,6 +199,10 @@ def worker(max_pages, debug_mode):
                 raise Exception()
 
             session = get_session()
+
+            with last_access_lock:
+                last_access[domain] = time.time()
+
             r = session.get(url, timeout=5)
 
             content_type = r.headers.get("Content-Type", "")
@@ -219,7 +255,7 @@ def warc_writer_thread():
     while not stop_event.is_set() or not warc_queue.empty():
         try:
             url, content, status, headers = warc_queue.get(timeout=0.5)
-        except Exception:
+        except Empty:
             continue
 
         if warc_writer is None or warc_page_count >= 1000:
@@ -268,7 +304,7 @@ def main():
     wt.start()
 
     threads = []
-    for i in range(args.threads):
+    for _ in range(args.threads):
         t = threading.Thread(target=worker, args=(args.max_pages, args.debug), daemon=True)
         t.start()
         threads.append(t)
