@@ -27,7 +27,7 @@ last_access = {}
 robots_cache = {}
 
 total_visited = 0
-stop_crawling = False
+stop_event = threading.Event()
 
 visited_lock = threading.Lock()
 
@@ -138,7 +138,7 @@ def reschedule_domain(domain):
 def worker(max_pages, debug_mode):
     global total_visited, stop_crawling
 
-    while not stop_crawling:
+    while not stop_event.is_set(): 
         try:
             next_time, domain = domain_pq.get(timeout=0.1)
         except:
@@ -171,7 +171,7 @@ def worker(max_pages, debug_mode):
             last_access[domain] = time.time()
 
             if total_visited >= max_pages:
-                stop_crawling = True
+                stop_event.set()
 
         try:
             session = get_session()
