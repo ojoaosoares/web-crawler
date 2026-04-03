@@ -43,21 +43,17 @@ warc_stream = None
 def extract_debug_info(url, soup):
     title_tag = soup.find("title")
     title = title_tag.get_text(strip=True) if title_tag else ""
-
     for tag in soup(["script", "style", "noscript"]):
         tag.decompose()
-
     text = soup.get_text(separator=" ", strip=True)
     words = text.split()
     first_20 = " ".join(words[:20])
-
     data = {
         "URL": url,
         "Title": title,
         "Text": first_20,
         "Timestamp": int(time.time())
     }
-
     print(json.dumps(data, ensure_ascii=False))
 
 
@@ -109,14 +105,11 @@ def get_crawl_delay(domain):
 
 
 def schedule_url(url):
-    global stop_crawling
-
     url = url_normalize(url)
-
     domain, path = split_url(url)
     full_url = join_url(domain, path)
 
-    if stop_crawling or full_url in visited or full_url in scheduled:
+    if stop_event.is_set() or full_url in visited or full_url in scheduled:
         return
 
     domain_queues[domain].append(path)
@@ -136,12 +129,12 @@ def reschedule_domain(domain):
 
 
 def worker(max_pages, debug_mode):
-    global total_visited, stop_crawling
+    global total_visited
 
-    while not stop_event.is_set(): 
+    while not stop_event.is_set():
         try:
             next_time, domain = domain_pq.get(timeout=0.1)
-        except:
+        except Exception:
             continue
 
         now = time.time()
@@ -215,10 +208,10 @@ def open_new_warc():
 def warc_writer_thread():
     global warc_writer, warc_page_count
 
-    while not stop_crawling or not warc_queue.empty():
+    while not stop_event.is_set() or not warc_queue.empty():
         try:
             url, content, status, headers = warc_queue.get(timeout=0.5)
-        except:
+        except Exception:
             continue
 
         if warc_writer is None or warc_page_count >= 1000:
@@ -228,7 +221,7 @@ def warc_writer_thread():
             url,
             "response",
             payload=BytesIO(content),
-            http_headers = StatusAndHeaders(
+            http_headers=StatusAndHeaders(
                 f"HTTP/1.1 {status} {headers.get('Reason', '')}",
                 list(headers.items()),
                 protocol="HTTP/1.1"
@@ -237,6 +230,9 @@ def warc_writer_thread():
 
         warc_writer.write_record(record)
         warc_page_count += 1
+
+    if warc_stream:
+        warc_stream.close()
 
 
 def load_seeds(file_path):
@@ -269,7 +265,7 @@ def main():
         t.start()
         threads.append(t)
 
-    while not stop_crawling:
+    while not stop_event.is_set():
         time.sleep(0.2)
 
     for t in threads:
