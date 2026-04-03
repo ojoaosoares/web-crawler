@@ -29,7 +29,8 @@ robots_cache = {}
 total_visited = 0
 stop_event = threading.Event()
 
-visited_lock = threading.Lock()
+frontier_lock = threading.Lock()
+counter_lock = threading.Lock()
 
 thread_local = threading.local()
 
@@ -148,27 +149,29 @@ def worker(max_pages, debug_mode):
         path = domain_queues[domain].popleft()
         url = join_url(domain, path)
 
-        fetch_robots(domain)
-
-        if not can_fetch(domain, path):
-            reschedule_domain(domain)
-            continue
-
-        with visited_lock:
-            if url in visited or stop_crawling:
+        with frontier_lock:
+            scheduled.discard(url)
+            if url in visited:
                 reschedule_domain(domain)
                 continue
-
+            
             visited.add(url)
-            total_visited += 1
             last_access[domain] = time.time()
 
-            if total_visited >= max_pages:
-                stop_event.set()
+        fetch_robots(domain)
+
+        success = False
 
         try:
+            if not can_fetch(domain, path):
+                raise Exception()
+
             session = get_session()
             r = session.get(url, timeout=5)
+
+            content_type = r.headers.get("Content-Type", "")
+            if "text/html" not in content_type:
+                raise Exception()
 
             warc_queue.put((url, r.content, r.status_code, dict(r.headers)))
 
@@ -181,14 +184,19 @@ def worker(max_pages, debug_mode):
                 absolute = urljoin(url, link["href"])
                 schedule_url(absolute)
 
-        except:
-            continue
+            success = True
 
-        if domain_queues[domain]:
-            next_time = time.time() + get_crawl_delay(domain)
-            domain_pq.put((next_time, domain))
-        else:
-            in_queue.discard(domain)
+        except Exception:
+            pass
+
+        finally:
+            if success:
+                with counter_lock:
+                    total_visited += 1
+                    if total_visited >= max_pages:
+                        stop_event.set()
+
+            reschedule_domain(domain)
 
 
 def open_new_warc():
