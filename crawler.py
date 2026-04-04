@@ -44,21 +44,27 @@ warc_page_count = 0
 warc_writer = None
 warc_stream = None
 
+save_warc = True
+
 
 def extract_debug_info(url, soup):
     title_tag = soup.find("title")
     title = title_tag.get_text(strip=True) if title_tag else ""
+
     for tag in soup(["script", "style", "noscript"]):
         tag.decompose()
+
     text = soup.get_text(separator=" ", strip=True)
     words = text.split()
     first_20 = " ".join(words[:20])
+
     data = {
         "URL": url,
         "Title": title,
         "Text": first_20,
         "Timestamp": int(time.time())
     }
+
     print(json.dumps(data, ensure_ascii=False))
 
 
@@ -158,6 +164,9 @@ def worker(max_pages, debug_mode):
         except Empty:
             continue
 
+        if stop_event.is_set():
+            break
+
         now = time.time()
         if now < next_time:
             time.sleep(next_time - now)
@@ -209,7 +218,8 @@ def worker(max_pages, debug_mode):
             if "text/html" not in content_type:
                 raise Exception()
 
-            warc_queue.put((url, r.content, r.status_code, dict(r.headers)))
+            if save_warc:
+                warc_queue.put((url, r.content, r.status_code, dict(r.headers)))
 
             soup = BeautifulSoup(r.text, "html.parser")
 
@@ -228,9 +238,12 @@ def worker(max_pages, debug_mode):
         finally:
             if success:
                 with counter_lock:
-                    total_visited += 1
                     if total_visited >= max_pages:
                         stop_event.set()
+                    else:
+                        total_visited += 1
+                        if total_visited >= max_pages:
+                            stop_event.set()
 
             reschedule_domain(domain)
 
@@ -295,17 +308,31 @@ def main():
     parser.add_argument("-t", "--threads", type=int, default=10)
     parser.add_argument("-n", "--max-pages", type=int, required=True)
     parser.add_argument("-d", "--debug", action="store_true")
+    parser.add_argument("--stats", action="store_true")
+    parser.add_argument("--no-warc", action="store_true")
 
     args = parser.parse_args()
 
+    global save_warc
+    save_warc = not args.no_warc
+
+    start_time = time.time()
+
     load_seeds(args.seeds)
 
-    wt = threading.Thread(target=warc_writer_thread, daemon=True)
-    wt.start()
+    if save_warc:
+        wt = threading.Thread(target=warc_writer_thread, daemon=True)
+        wt.start()
+    else:
+        wt = None
 
     threads = []
     for _ in range(args.threads):
-        t = threading.Thread(target=worker, args=(args.max_pages, args.debug), daemon=True)
+        t = threading.Thread(
+            target=worker,
+            args=(args.max_pages, args.debug),
+            daemon=True
+        )
         t.start()
         threads.append(t)
 
@@ -315,7 +342,15 @@ def main():
     for t in threads:
         t.join(timeout=1)
 
-    wt.join()
+    if wt:
+        wt.join()
+
+    if args.stats:
+        elapsed = time.time() - start_time
+        print(f"Tempo total: {elapsed:.2f} segundos")
+        print(f"Páginas visitadas: {total_visited}")
+        if elapsed > 0:
+            print(f"Taxa: {total_visited / elapsed:.2f} páginas/segundo")
 
 
 if __name__ == "__main__":
