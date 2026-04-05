@@ -78,7 +78,7 @@ def worker(max_pages, debug_mode):
         url = join_url(domain, path)
 
         with config.scheduled_lock:
-            config.scheduled.discard(url)
+            config.scheduled.discard(hash(url))
 
         with config.visited_lock:
             if hash(url) in config.visited:

@@ -25,9 +25,9 @@ def schedule_url(url):
         if hash(full_url) in config.visited:
             return
     with config.scheduled_lock:
-        if full_url in config.scheduled:
+        if hash(full_url) in config.scheduled:
             return
-        config.scheduled.add(full_url)
+        config.scheduled.add(hash(full_url))
     with config.queue_locks[domain]:
         config.domain_queues[domain].append(path)
     with config.inqueue_lock:
