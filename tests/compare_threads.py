@@ -16,7 +16,7 @@ def run_main(threads, max_pages):
 def main():
     results = []
     max_pages = 100
-    thread_counts = range(1, 21)
+    thread_counts = range(1, 30)
 
     with open("results.txt", "w") as f:
         f.write("threads,time,pages_per_second,total_pages\n")
@@ -27,7 +27,7 @@ def main():
         pages_per_second = max_pages / elapsed_time if elapsed_time > 0 else 0
         
         with open("results.txt", "a") as f:
-            f.write(f"{threads},{elapsed_time},{pages_per_per_second},{max_pages}\n")
+            f.write(f"{threads},{elapsed_time},{pages_per_second},{max_pages}\n")
         
         print(f"Time: {elapsed_time:.2f}s, Pages/sec: {pages_per_second:.2f}")
 
