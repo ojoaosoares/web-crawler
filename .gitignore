@@ -2,3 +2,7 @@
 *.txt
 *.csv
 *.png
+
+__pycache__/
+**/__pycache__/
+*.py[cod]
