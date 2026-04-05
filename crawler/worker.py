@@ -34,7 +34,7 @@ def process_page(url, debug_mode):
             extract_debug_info(url, soup)
 
         if config.save_warc:
-            config.warc_queue.put((url, r.content, r.status_code, dict(r.headers)))
+            config.warc_queue.put((url, r.content, r.status_code, dict(r.headers), r.reason))
 
         for link in soup.find_all("a", href=True):
             absolute = urljoin(url, link["href"])
