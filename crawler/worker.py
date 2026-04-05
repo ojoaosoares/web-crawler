@@ -40,14 +40,14 @@ def process_page(url, debug_mode):
             absolute = urljoin(url, link["href"])
             target_domain, _ = split_url(absolute)
             with config.visited_lock:
-                if absolute in config.visited:
+                if hash(absolute) in config.visited:
                     continue
             with config.authority_locks[target_domain]:
                 config.domain_authority[target_domain] += 1
             schedule_url(absolute)
 
         with config.visited_lock:
-            config.visited.add(url)
+            config.visited.add(hash(url))
         with config.access_locks[domain], config.pages_locks[domain]:
             config.last_access[domain] = time.time()
             config.domain_pages[domain] += 1
@@ -81,7 +81,7 @@ def worker(max_pages, debug_mode):
             config.scheduled.discard(url)
 
         with config.visited_lock:
-            if url in config.visited:
+            if hash(url) in config.visited:
                 reschedule_domain(domain)
                 continue
         

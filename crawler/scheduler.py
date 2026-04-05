@@ -22,7 +22,7 @@ def schedule_url(url):
     if config.stop_event.is_set():
         return
     with config.visited_lock:
-        if full_url in config.visited:
+        if hash(full_url) in config.visited:
             return
     with config.scheduled_lock:
         if full_url in config.scheduled:
