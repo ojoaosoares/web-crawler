@@ -29,7 +29,7 @@ def schedule_url(url):
             return
         config.scheduled.add(hash(full_url))
     with config.queue_locks[domain]:
-        config.domain_queues[domain].append(path)
+        config.domain_queues.append(domain, path)
     with config.inqueue_lock:
         if domain not in config.in_queue:
             config.in_queue.add(domain)
@@ -37,7 +37,7 @@ def schedule_url(url):
 
 def reschedule_domain(domain):
     with config.queue_locks[domain]:
-        if not config.domain_queues[domain]:
+        if config.domain_queues.get_queue_len(domain) == 0:
             with config.inqueue_lock:
                 config.in_queue.discard(domain)
             return

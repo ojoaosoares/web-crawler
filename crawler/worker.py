@@ -68,13 +68,18 @@ def worker(max_pages, debug_mode):
         if now < next_time:
             time.sleep(next_time - now)
 
+        path = None
         with config.queue_locks[domain]:
-            if not config.domain_queues[domain]:
+            if config.domain_queues.get_queue_len(domain) == 0:
                 with config.inqueue_lock:
                     config.in_queue.discard(domain)
                 continue
-            path = config.domain_queues[domain].popleft()
+            path = config.domain_queues.popleft(domain)
 
+        if path is None:
+            reschedule_domain(domain)
+            continue
+            
         url = join_url(domain, path)
 
         with config.scheduled_lock:
