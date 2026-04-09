@@ -18,9 +18,10 @@ SoaresCrawler is a Python-based web crawler designed for performance and flexibi
 ├── crawler/                # The crawler package
 │   ├── __init__.py
 │   ├── config.py           # Global configurations
-│   ├── utils.py            # Utility functions
+│   ├── hybrid_queues.py    # Hybrid memory/disk queue
 │   ├── robots.py           # Robots.txt handling
 │   ├── scheduler.py        # URL scheduling
+│   ├── utils.py            # Utility functions
 │   ├── warc_manager.py     # WARC file management
 │   └── worker.py           # The crawling logic
 ├── tests/                  # Test-related scripts
@@ -31,6 +32,7 @@ SoaresCrawler is a Python-based web crawler designed for performance and flexibi
 ├── run_test_suite.sh       # The main script to run the entire test suite
 ├── seeds-2023002138.txt    # The seeds file
 ├── requirements.txt        # Python dependencies
+├── corpus-link.txt         # Link to the collected corpus
 └── .gitignore              # Git ignore file
 ```
 
@@ -64,6 +66,11 @@ The test suite will:
 2.  Analyze the performance data to find the optimal number of threads.
 3.  Run the crawler with the optimal number of threads to collect 100,000 pages.
 4.  Analyze the collected corpus and generate statistics.
+
+## Collected Corpus
+
+The corpus collected by the crawler is available for download at the following link:
+[SoaresCrawler Corpus](https://drive.google.com/file/d/1CULs92FRfDMVtDuF044EipjEb_EyjTm_/view?usp=sharing)
 
 ## Dependencies
 
