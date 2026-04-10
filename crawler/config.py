@@ -7,7 +7,7 @@ USER_AGENT = "SoaresCrawler/1.0"
 DEFAULT_DELAY = 0.1
 MAX_WARC_PAGES = 1000
 
-use_hash = False
+use_hash = True
 memory_limit = 25
 buffer_size = 50
 

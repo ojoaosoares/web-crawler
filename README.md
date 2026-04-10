@@ -60,7 +60,7 @@ python3 main.py -s <seeds_file> -t <num_threads> -n <max_pages> [OPTIONS]
 - `-d, --debug`: Enable debug mode.
 - `--stats`: Display crawling statistics at the end.
 - `--no-warc`: Disable writing pages to a WARC file.
-- `--hash`: Use hashing for `visited` and `scheduled` sets. By default, it stores the full URL. Using this flag can reduce memory usage, but may introduce hash collisions.
+- `--no-hash`: Deactivate hashing for `visited` and `scheduled` sets. By default, hashing is used. Disabling hashing will store the full URL, which can increase memory usage.
 - `--memory-limit`: The maximum number of URLs to keep in memory for each domain's queue before offloading to disk. Defaults to 25. Higher values increase memory usage but can improve performance by reducing disk I/O.
 - `--buffer-size`: The number of URLs to buffer in memory before writing them to the disk queue for a domain. Defaults to 50. Larger buffers can be more efficient but increase memory usage.
 - `--no-disk`: A special mode where all queues are stored exclusively in memory, without using disk. This can be useful for performance testing in environments with ample RAM, but may lead to high memory consumption.
@@ -72,6 +72,14 @@ To run the entire test suite, use the `run_test_suite.sh` script:
 ```bash
 ./run_test_suite.sh
 ```
+
+To run the memory comparison tests and generate a CSV report, use the `memory_comparison.py` script:
+
+```bash
+python3 tests/memory_comparison.py
+```
+
+The `memory_comparison.py` script will execute the crawler with different configurations (e.g., with/without hashing, with/without disk queues) and monitor its peak memory usage, outputting the results to a CSV file.
 
 The test suite will:
 
