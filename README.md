@@ -49,8 +49,21 @@ pip install -r requirements.txt
 To run the crawler directly, use the `main.py` script:
 
 ```bash
-python3 main.py -s <seeds_file> -t <num_threads> -n <max_pages>
+python3 main.py -s <seeds_file> -t <num_threads> -n <max_pages> [OPTIONS]
 ```
+
+#### Command-line Options
+
+- `-s, --seeds`: (Required) Path to the seeds file.
+- `-t, --threads`: Number of worker threads to use (default: 10).
+- `-n, --max-pages`: (Required) Maximum number of pages to crawl.
+- `-d, --debug`: Enable debug mode.
+- `--stats`: Display crawling statistics at the end.
+- `--no-warc`: Disable writing pages to a WARC file.
+- `--hash`: Use hashing for `visited` and `scheduled` sets. By default, it stores the full URL. Using this flag can reduce memory usage, but may introduce hash collisions.
+- `--memory-limit`: The maximum number of URLs to keep in memory for each domain's queue before offloading to disk. Defaults to 25. Higher values increase memory usage but can improve performance by reducing disk I/O.
+- `--buffer-size`: The number of URLs to buffer in memory before writing them to the disk queue for a domain. Defaults to 50. Larger buffers can be more efficient but increase memory usage.
+- `--no-disk`: A special mode where all queues are stored exclusively in memory, without using disk. This can be useful for performance testing in environments with ample RAM, but may lead to high memory consumption.
 
 ### 3. Run the Test Suite
 

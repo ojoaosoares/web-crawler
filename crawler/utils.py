@@ -19,3 +19,8 @@ def split_url(url):
 
 def join_url(domain, path):
     return domain + path
+
+def get_url_identity(url):
+    if config.use_hash:
+        return hash(url)
+    return url
