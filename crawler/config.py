@@ -1,12 +1,13 @@
 import threading
 from collections import defaultdict, deque
+from crawler.hybrid_queues import HybridQueueManager
 from queue import PriorityQueue, Queue
 
 USER_AGENT = "SoaresCrawler/1.0"
 DEFAULT_DELAY = 0.1
 MAX_WARC_PAGES = 1000
 
-domain_queues = defaultdict(deque)
+domain_queues = HybridQueueManager(memory_limit=25, buffer_size=50)
 domain_pages = defaultdict(int)
 domain_authority = defaultdict(int)
 last_access = {}

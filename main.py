@@ -52,6 +52,10 @@ def main():
     for t in threads:
         t.join(timeout=1)
 
+    if hasattr(config.domain_queues, 'flush_all'):
+        print("Flushing queues to disk...", flush=True)
+        config.domain_queues.flush_all()
+
     if wt:
         wt.join()
 
@@ -61,6 +65,10 @@ def main():
         print(f"Páginas visitadas: {config.total_visited}")
         if elapsed > 0:
             print(f"Taxa: {config.total_visited / elapsed:.2f} páginas/segundo")
+
+    if hasattr(config.domain_queues, 'cleanup'):
+        print("Cleaning up temporary queue files...", flush=True)
+        config.domain_queues.cleanup()
 
 
 if __name__ == "__main__":
