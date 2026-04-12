@@ -34,30 +34,41 @@ class HybridQueueManager:
 
     def _load_from_disk(self, domain):
         file_path = self._get_file_path(domain)
-        if self.disk_counts[domain] == 0:
-            if os.path.exists(file_path):
-                 os.remove(file_path)
-            return
-
         self._flush_buffer(domain)
 
         if not os.path.exists(file_path):
+            self.disk_counts[domain] = 0
             return
 
-        with open(file_path, 'r') as f:
-            paths = [line.strip() for line in f if line.strip()]
+        temp_file_path = file_path + ".tmp"
+        remaining_lines_count = 0
         
-        os.remove(file_path)
-        self.disk_counts[domain] = 0
+        try:
+            with open(file_path, 'r') as original_file, open(temp_file_path, 'w') as temp_file:
+                for _ in range(self.memory_limit):
+                    line = original_file.readline()
+                    if not line:
+                        break
+                    stripped_line = line.strip()
+                    if stripped_line:
+                        self.queues[domain].append(stripped_line)
+                
+                for line in original_file:
+                    temp_file.write(line)
+                    remaining_lines_count += 1
 
-        fill_count = min(len(paths), self.memory_limit)
-        self.queues[domain].extend(paths[:fill_count])
-        
-        remaining_paths = paths[fill_count:]
-        if remaining_paths:
-            self.write_buffers[domain].extend(remaining_paths)
-            self.disk_counts[domain] = len(remaining_paths)
-            self._flush_buffer(domain)
+            if remaining_lines_count > 0:
+                os.replace(temp_file_path, file_path)
+            else:
+                os.remove(file_path)
+            
+            self.disk_counts[domain] = remaining_lines_count
+
+        except FileNotFoundError:
+            self.disk_counts[domain] = 0
+        finally:
+            if os.path.exists(temp_file_path):
+                os.remove(temp_file_path)
 
     def append(self, domain, path):
         if len(self.queues[domain]) < self.memory_limit:
