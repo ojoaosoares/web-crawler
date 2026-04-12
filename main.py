@@ -21,8 +21,23 @@ def main():
     parser.add_argument("-n", "--max-pages", type=int, required=True)
     parser.add_argument("--stats", action="store_true")
     parser.add_argument("--no-warc", action="store_true")
+    parser.add_argument("--no-hash", action="store_true", help="Deactivate hashing for visited and scheduled sets. By default, hashing is used.")
+    parser.add_argument("--memory-limit", type=int, help="In-memory queue size per domain.")
+    parser.add_argument("--buffer-size", type=int, help="Size of the write buffer for disk queues.")
+    parser.add_argument("--no-disk", action="store_true", help="Store all queues in memory, bypassing disk storage.")
 
     args = parser.parse_args()
+
+    if args.no_hash:
+        config.use_hash = False
+    if args.memory_limit:
+        config.memory_limit = args.memory_limit
+    if args.buffer_size:
+        config.buffer_size = args.buffer_size
+    
+    if args.no_disk:
+        config.memory_limit = float('inf')
+        config.buffer_size = float('inf')
 
     config.save_warc = not args.no_warc
 

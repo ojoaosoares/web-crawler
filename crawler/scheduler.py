@@ -1,7 +1,7 @@
 import time
 from url_normalize import url_normalize
 import crawler.config as config
-from crawler.utils import split_url, join_url
+from crawler.utils import split_url, join_url, get_url_identity
 from crawler.robots import get_crawl_delay
 
 def compute_priority(domain):
@@ -21,13 +21,16 @@ def schedule_url(url):
     full_url = join_url(domain, path)
     if config.stop_event.is_set():
         return
+    
+    identity = get_url_identity(full_url)
     with config.visited_lock:
-        if hash(full_url) in config.visited:
+        if identity in config.visited:
             return
     with config.scheduled_lock:
-        if hash(full_url) in config.scheduled:
+        if identity in config.scheduled:
             return
-        config.scheduled.add(hash(full_url))
+        config.scheduled.add(identity)
+
     with config.queue_locks[domain]:
         config.domain_queues.append(domain, path)
     with config.inqueue_lock:
